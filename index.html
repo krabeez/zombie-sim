@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zombie outbreak simulator — 2D prototype (twin countries)</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; background: #f4f4f4; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  #app { display: flex; gap: 16px; align-items: flex-start; }
+  #main { flex: 1 1 auto; min-width: 0; }
+  #panel { flex: 0 0 300px; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 12px; }
+  #panel h2 { font-size: 15px; margin: 4px 0 8px; }
+  #panel label { display: block; margin: 10px 0 2px; font-size: 13px; }
+  #panel select, #panel input[type=number] { width: 100%; box-sizing: border-box; }
+  #panel .row { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+  #panel button { padding: 6px 10px; cursor: pointer; }
+  .hint { font-size: 11px; color: #666; cursor: help; }
+  canvas { background: #1e90ff; border: 2px solid #333; display: block; max-width: 100%; height: auto; }
+  #stats { font-weight: 600; margin: 8px 0; font-size: 13px; line-height: 1.5; }
+  pre { background: #fff; border: 1px solid #ccc; padding: 10px; overflow: auto; max-height: 420px; font-size: 12px; white-space: pre-wrap; }
+  #legend { font-size: 12px; margin: 6px 0; }
+  .dot { display: inline-block; width: 10px; height: 10px; border: 1px solid #333; margin: 0 3px 0 10px; vertical-align: middle; }
+  @media (max-width: 900px) {
+    #app { flex-direction: column; }
+    #panel { flex: 1 1 auto; width: 100%; box-sizing: border-box; order: 2; }
+    #main { width: 100%; }
+    body { margin: 8px; }
+  }
+</style>
+</head>
+<body>
+<h1>Zombie outbreak simulator — 2D prototype (twin countries)</h1>
+<div id="app">
+  <div id="main">
+    <div id="stats" title="R0eq = upper-bound equivalent reproduction number (at S/N≈1, ignores local factors). Neutralized = turned + transforming + dead. HS = out of service. Collapse criterion: >60% neutralized AND >50% of service units HS.">—</div>
+    <canvas id="map" width="1200" height="700"></canvas>
+    <div id="legend">
+      Service units on map:
+      <span class="dot" style="background:#2ecc71"></span>running (state ≥ 0.6)
+      <span class="dot" style="background:#e67e22"></span>degraded (0.3–0.6)
+      <span class="dot" style="background:#e74c3c"></span>out of service / HS (&lt; 0.3)
+      — dashed zone border = denial zone (country B). Red dashed links = cut.
+    </div>
+    <pre id="resultats">Loading…</pre>
+  </div>
+  <div id="panel">
+    <h2>Controls &amp; filters</h2>
+
+    <label for="preset" title="Coherent parameter sets. Walking Dead: everyone infected from t0, turns at death, slow zombies. 28 Days Later: patient zero, bite-only transmission, fast zombies.">Preset</label>
+    <select id="preset">
+      <option value="twd">Walking Dead (TWD)</option>
+      <option value="28dl">28 Days Later</option>
+    </select>
+
+    <label for="mode" title="Dormant: everyone is infected from t0 and turns at death (TWD canon) — transmission term is inert (S=0). Bite-only: starts from 1 patient zero, infection only via bites (28DL canon). Changing mode rebuilds the simulation (initial conditions differ).">Virus mode ⓘ</label>
+    <select id="mode">
+      <option value="twd">Dormant — all infected, turn at death</option>
+      <option value="morsure">Bite-only — patient zero</option>
+    </select>
+
+    <div class="row">
+      <button id="btnPlay" title="Run/pause the animated simulation on the map.">Play / pause</button>
+      <button id="btnReset" title="Resets the simulation AND all filters/options to defaults (preset, mode, delays, defense, speeds, checkboxes).">Reset all ⓘ</button>
+    </div>
+
+    <label for="speed" title="Playback speed: simulated days per real second. Does not change the model.">Playback speed: <span id="speedVal">6</span> sim-days/s</label>
+    <input id="speed" type="range" min="1" max="20" value="6" style="width:100%">
+
+    <label for="vzombie" title="Zombie speed in km/h. Fiction-anchored game parameter (speculative): TWD slow ≈ 3.6 km/h (1 m/s), 28DL fast ≈ 14.4 km/h (4 m/s) — bounds from arXiv:2412.05444. Scales contact rate, lethal bites and wandering (single speed factor).">Zombie speed (km/h) ⓘ</label>
+    <input id="vzombie" type="number" value="3.6" min="0.5" max="30" step="0.1">
+
+    <label for="delai" title="Transformation delay in hours (user choice, default 1 h). In dormant mode this is the post-mortem delay; in bite-only mode the incubation delay. Canon 28DL is 10–20 s — gap assumed (speculative).">Transformation delay (h) ⓘ</label>
+    <input id="delai" type="number" value="1" min="0.05" step="0.05">
+
+    <label for="defense" title="Human defense = zombie neutralization rate per day (range 0.005–3/day, anchored to Munz 2009 alpha=0.005/day). R0=1 threshold is at defense = transmissions per zombie per day. Bounded at 3/day in code.">Defense (/day) ⓘ</label>
+    <input id="defense" type="number" value="0.1" min="0.005" max="3" step="0.01">
+
+    <label title="Automatic quarantine: cuts links when global neutralized share passes thresholds (plane 10%, boat 20%, road 35% — provisional) or services fail. Cut order: planes → boats → roads (locked). Local active-prevalence thresholds planned v2.">Automatic quarantine ⓘ</label>
+    <label style="margin-top:2px"><input type="checkbox" id="autoQuar" checked> auto-quarantine on</label>
+    <label style="margin-top:2px"><input type="checkbox" id="mAvion"> cut planes (manual)</label>
+    <label style="margin-top:2px"><input type="checkbox" id="mBateau"> cut boats (manual)</label>
+    <label style="margin-top:2px"><input type="checkbox" id="mRoute"> cut roads (manual)</label>
+
+    <div class="row" style="margin-top:12px">
+      <button id="btnCalcul" title="Runs a fast headless simulation (dt 0.25 h, 60 days max) with current settings and prints the full final detail per zone, including public service units.">Recalculate + full detail</button>
+      <button id="btnGrille" title="Sensitivity grid: TWD preset, 3 zombie speeds x 4 defense levels, collapse day + R0 at t0. Publish RANGES, not single numbers (expert condition for an honest post).">Sensitivity grid ⓘ</button>
+    </div>
+    <p class="hint">All parameters are SPECULATIVE game parameters anchored to fiction/literature — not measurements. See README / SPEC.md.</p>
+  </div>
+</div>
+<script src="sim.js"></script>
+<script>
+(function () {
+  const Z = window.ZombieSim;
+  const canvas = document.getElementById('map');
+  const ctx = canvas.getContext('2d');
+  const stats = document.getElementById('stats');
+  const resultats = document.getElementById('resultats');
+  let sim = null, playing = false, lastTs = 0;
+
+  const ISLANDS = { A: { cx: 320, cy: 340, r: 230 }, B: { cx: 880, cy: 340, r: 230 } };
+  const PETITES_ILES = { IA: { cx: 90, cy: 640, r: 48 }, IB: { cx: 1110, cy: 640, r: 48 } };
+
+  function zonePos(z) {
+    if (z.type === 'ile') { const p = PETITES_ILES[z.id]; return { x: p.cx, y: p.cy, r: p.r }; }
+    const isl = ISLANDS[z.pays];
+    const fx = z.pays === 'B' ? 1 - z.x : z.x; // country B mirrored
+    const x = isl.cx + (fx - 0.5) * isl.r * 1.5;
+    const y = isl.cy + (z.y - 0.5) * isl.r * 1.5;
+    const r = { ville: 36, banlieue: 44, foret: 30, montagne: 28, campagne: 20, village: 16 }[z.type] || 24;
+    return { x: x, y: y, r: r };
+  }
+
+  function buildSim() {
+    const key = document.getElementById('preset').value;
+    const mode = document.getElementById('mode').value;
+    const s = Z.createSim(key, { preset: { mode: mode } });
+    const delai = parseFloat(document.getElementById('delai').value);
+    if (!isNaN(delai) && delai > 0) s.preset.delaiTransformationH = delai;
+    const def = parseFloat(document.getElementById('defense').value);
+    if (!isNaN(def) && def > 0) s.preset.defenseBaseJour = def;
+    const vz = parseFloat(document.getElementById('vzombie').value);
+    if (!isNaN(vz) && vz > 0) s.preset.vitesseZombieKmh = vz;
+    s.autoQuarantaine = document.getElementById('autoQuar').checked;
+    s.manuel.avion = document.getElementById('mAvion').checked;
+    s.manuel.bateau = document.getElementById('mBateau').checked;
+    s.manuel.route = document.getElementById('mRoute').checked;
+    return s;
+  }
+
+  function newSim() {
+    sim = buildSim();
+    playing = false;
+    dessiner();
+    majStats();
+  }
+
+  function resetAll() {
+    // resets the situation AND all filters/options to defaults (bug fix requested 31/12)
+    document.getElementById('preset').value = 'twd';
+    document.getElementById('mode').value = 'twd';
+    document.getElementById('delai').value = Z.PRESETS.twd.delaiTransformationH;
+    document.getElementById('defense').value = Z.PRESETS.twd.defenseBaseJour;
+    document.getElementById('vzombie').value = Z.PRESETS.twd.vitesseZombieKmh;
+    document.getElementById('speed').value = 6;
+    document.getElementById('speedVal').textContent = '6';
+    document.getElementById('autoQuar').checked = true;
+    document.getElementById('mAvion').checked = false;
+    document.getElementById('mBateau').checked = false;
+    document.getElementById('mRoute').checked = false;
+    newSim();
+    document.getElementById('btnCalcul').onclick();
+  }
+
+  function dessiner() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const k of ['A', 'B']) {
+      const i = ISLANDS[k];
+      ctx.beginPath(); ctx.arc(i.cx, i.cy, i.r, 0, 7);
+      ctx.fillStyle = '#7ec850'; ctx.fill();
+      ctx.strokeStyle = '#333'; ctx.lineWidth = 3; ctx.stroke();
+    }
+    for (const id of ['IA', 'IB']) {
+      const p = PETITES_ILES[id];
+      ctx.beginPath(); ctx.arc(p.cx, p.cy, p.r, 0, 7);
+      ctx.fillStyle = '#006400'; ctx.fill();
+      ctx.strokeStyle = '#333'; ctx.lineWidth = 3; ctx.stroke();
+    }
+    const couleurs = { route: '#555555', autoroute: '#222222', bateau: '#0055ff', avion: '#88ccff' };
+    for (const l of sim.liens) {
+      const a = zonePos(sim.byId[l.a]), b = zonePos(sim.byId[l.b]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = l.coupe ? '#ff0000' : couleurs[l.type];
+      ctx.lineWidth = l.type === 'autoroute' ? 4 : 2;
+      ctx.setLineDash(l.coupe ? [6, 6] : ((l.type === 'bateau' || l.type === 'avion') ? [8, 6] : []));
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const z of sim.zones) {
+      const p = zonePos(z);
+      const N = Z.totalZone(z) || 1;
+      const partNeut = Z.neutralisesZone(z) / N;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7);
+      ctx.fillStyle = z.couleur; ctx.fill();
+      if (partNeut > 0) {
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7);
+        ctx.fillStyle = 'rgba(255,0,0,' + Math.min(0.85, partNeut).toFixed(3) + ')'; ctx.fill();
+      }
+      ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+      ctx.setLineDash(z.deni ? [4, 3] : []); // denial zone: dashed border
+      ctx.stroke(); ctx.setLineDash([]);
+      ctx.textAlign = 'center';
+      ctx.font = '11px system-ui';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+      ctx.strokeText(z.nom, p.x, p.y + p.r + 14);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(z.nom, p.x, p.y + p.r + 14);
+      ctx.strokeText(Math.round(Z.neutralisesZone(z)) + ' neut.', p.x, p.y + 4);
+      ctx.fillText(Math.round(Z.neutralisesZone(z)) + ' neut.', p.x, p.y + 4);
+      // public service units: colored squares under the zone (green/orange/red by state)
+      let sx = p.x - (z.services.length * 10) / 2;
+      const sy = p.y + p.r + 20;
+      for (const svc of z.services) {
+        ctx.fillStyle = svc.etat >= 0.6 ? '#2ecc71' : (svc.etat >= 0.3 ? '#e67e22' : '#e74c3c');
+        ctx.fillRect(sx, sy, 8, 8);
+        ctx.strokeStyle = '#333'; ctx.lineWidth = 1; ctx.strokeRect(sx, sy, 8, 8);
+        sx += 10;
+      }
+    }
+  }
+
+  function majStats() {
+    const neut = Z.partNeutraliseeGlobale(sim) * 100;
+    const svc = Z.partServicesHS(sim);
+    const popHS = Z.partPopServicesHS(sim) * 100;
+    const r0 = Z.diagnosticR0(sim);
+    const etat = sim.effondrementH !== null
+      ? 'COLLAPSE at day ' + (sim.effondrementH / 24).toFixed(1)
+      : 'running';
+    stats.textContent = 't = ' + (sim.tH / 24).toFixed(2) + ' d | R0eq: ' + (isFinite(r0.r0) ? r0.r0.toFixed(1) : 'inf') +
+      ' | neutralized: ' + neut.toFixed(1) + '% | service units HS: ' + svc.unitesHS + '/' + svc.unitesTotal +
+      ' (' + (svc.part * 100).toFixed(1) + '%) | pop in HS zones: ' + popHS.toFixed(1) + '% | ' + etat +
+      ' | cuts: plane=' + sim.coupe.avion + ' boat=' + sim.coupe.bateau + ' road=' + sim.coupe.route;
+  }
+
+  function boucle(ts) {
+    if (playing && sim && sim.effondrementH === null) {
+      const dtReal = Math.min(0.1, (ts - lastTs) / 1000 || 0.016);
+      lastTs = ts;
+      const vitesse = parseFloat(document.getElementById('speed').value); // sim-days per real second
+      let reste = vitesse * dtReal * 24;
+      let garde = 0;
+      while (reste > 0 && sim.effondrementH === null && garde++ < 500) {
+        const dtH = Math.min(0.25, reste);
+        Z.step(sim, dtH);
+        reste -= dtH;
+      }
+      dessiner(); majStats();
+      if (sim.effondrementH !== null) {
+        playing = false;
+        resultats.textContent = Z.formatDetail(sim);
+      }
+    } else {
+      lastTs = ts;
+    }
+    requestAnimationFrame(boucle);
+  }
+
+  document.getElementById('btnPlay').onclick = function () { playing = !playing; lastTs = performance.now(); };
+  document.getElementById('btnReset').onclick = resetAll;
+  document.getElementById('speed').oninput = function () {
+    document.getElementById('speedVal').textContent = this.value;
+  };
+  document.getElementById('preset').onchange = function () {
+    const key = document.getElementById('preset').value;
+    document.getElementById('mode').value = Z.PRESETS[key].mode;
+    document.getElementById('delai').value = Z.PRESETS[key].delaiTransformationH;
+    document.getElementById('defense').value = Z.PRESETS[key].defenseBaseJour;
+    document.getElementById('vzombie').value = Z.PRESETS[key].vitesseZombieKmh;
+    newSim();
+  };
+  document.getElementById('mode').onchange = function () { newSim(); }; // initial conditions depend on mode
+  ['autoQuar', 'mAvion', 'mBateau', 'mRoute'].forEach(function (id) {
+    document.getElementById(id).onchange = function () {
+      if (!sim) return;
+      sim.autoQuarantaine = document.getElementById('autoQuar').checked;
+      sim.manuel.avion = document.getElementById('mAvion').checked;
+      sim.manuel.bateau = document.getElementById('mBateau').checked;
+      sim.manuel.route = document.getElementById('mRoute').checked;
+    };
+  });
+  document.getElementById('btnCalcul').onclick = function () {
+    const s2 = buildSim();
+    Z.runHeadless(s2, 0.25, 60);
+    resultats.textContent = Z.formatDetail(s2);
+  };
+  document.getElementById('btnGrille').onclick = function () {
+    const vitesses = [3.6, 7.2, 14.4];
+    const defenses = [0.05, 0.1, 0.3, 3];
+    const L = [];
+    L.push('Sensitivity grid — TWD preset (dt 0.25 h, 60 d max) — RANGES, not single points');
+    L.push('defense \\ speed | ' + vitesses.map(function (v) { return v + ' km/h'; }).join(' | '));
+    for (const d of defenses) {
+      const row = [d + '/day'];
+      for (const v of vitesses) {
+        const s = Z.createSim('twd');
+        s.preset.vitesseZombieKmh = v;
+        s.preset.defenseBaseJour = d;
+        const r0 = Z.diagnosticR0(s).r0; // R0 at t0
+        Z.runHeadless(s, 0.25, 60);
+        row.push((s.effondrementH !== null ? 'D' + (s.effondrementH / 24).toFixed(1) : 'contained') +
+          ' [R0 ' + (isFinite(r0) ? r0.toFixed(1) : 'inf') + ']');
+      }
+      L.push(row.join(' | '));
+    }
+    L.push('');
+    L.push('Reminders for an honest post: SPECULATIVE game parameters (anchored to fiction/literature) — publish ranges;');
+    L.push('do not compare presets against each other (different initial conditions: 100% infected vs 1);');
+    L.push('the clean slow/fast result is INTRA-preset; "contact ∝ speed" is a modelling hypothesis.');
+    resultats.textContent = L.join('\n');
+  };
+
+  newSim();
+  document.getElementById('btnCalcul').onclick(); // headless calc on load + immediate detail
+  requestAnimationFrame(boucle);
+})();
+</script>
+</body>
+</html>
