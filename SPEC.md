@@ -130,3 +130,10 @@ changement de rendu, pas une reecriture. Rendu 2D canvas d'abord (prouver la the
 - README.md anglais ajoute (run, controles, modele, notes d honnetete, references) pour le repo GitHub.
 - « Pas tres organique » note : causes probables = transmission frequence-dependante + flux symetriques ;
   la v2 densite-dependante + seuils locaux rendra la propagation plus organique (pas implemente ici).
+
+## Changelog v1.5 (choix gauthier via carte du 31/12)
+- Pays B : City B tres dense — population 200 000 (au lieu de 60 000), services mis a l echelle
+  automatiquement (Hospital 8000 unites, etc.). Valeur provisoire, modifiable.
+- Publication approuvee par carte : repo GitHub PUBLIC (index.html, sim.js, README.md) + deploiement
+  du site sur zombie.poulethq.com via Web Builder (DNS CNAME eventuellement a faire par gauthier
+  chez son registrar).

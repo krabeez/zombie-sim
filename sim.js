@@ -45,7 +45,7 @@
     { id: 'MA', pays: 'A', nom: 'Mountain A', type: 'montagne', pop: 1000, couleur: '#cd853f', x: 0.42, y: 0.42, relief: 900, services: servicesPour('montagne', 1000) },
     { id: 'CA', pays: 'A', nom: 'Countryside town A', type: 'campagne', pop: 5000, couleur: '#ffb6c1', x: 0.55, y: 0.55, relief: 200, services: servicesPour('campagne', 5000) },
     { id: 'IA', pays: 'A', nom: 'Small island A (equatorial forest)', type: 'ile', pop: 2000, couleur: '#006400', x: 0.08, y: 0.88, relief: 10, services: servicesPour('ile', 2000) },
-    { id: 'VB', pays: 'B', nom: 'City B', type: 'ville', pop: 60000, couleur: '#111111', x: 0.30, y: 0.62, relief: 20, services: servicesPour('ville', 60000) },
+    { id: 'VB', pays: 'B', nom: 'City B (very dense)', type: 'ville', pop: 200000, couleur: '#111111', x: 0.30, y: 0.62, relief: 20, services: servicesPour('ville', 200000) },
     { id: 'BB', pays: 'B', nom: 'Suburb B (denial zone)', type: 'banlieue', pop: 25000, couleur: '#808080', x: 0.20, y: 0.42, relief: 30, deni: true, services: servicesPour('banlieue', 25000) },
     { id: 'VLB', pays: 'B', nom: 'Village B', type: 'village', pop: 800, couleur: '#ffd700', x: 0.08, y: 0.28, relief: 40, services: servicesPour('village', 800) },
     { id: 'FB', pays: 'B', nom: 'European forest B', type: 'foret', pop: 300, couleur: '#2e8b57', x: 0.62, y: 0.22, relief: 60, services: servicesPour('foret', 300) },
