@@ -53,6 +53,17 @@
       <option value="28dl">28 Days Later</option>
     </select>
 
+    <label for="customName" title="Custom presets: save your current settings (base preset, virus mode, transformation delay, defense, zombie speed, playback speed, quarantine toggles) under a name, stored in this browser only (localStorage). Reset all does NOT delete saved custom presets.">Custom presets ⓘ</label>
+    <div class="row">
+      <input id="customName" type="text" placeholder="Preset name" style="flex:1 1 auto; min-width:0">
+      <button id="btnSavePreset" title="Save the current settings under this name (overwrites if the name already exists).">Save</button>
+    </div>
+    <div class="row">
+      <select id="customList" style="flex:1 1 auto; min-width:0; width:auto"></select>
+      <button id="btnLoadPreset" title="Load the selected custom preset (rebuilds the simulation with its settings).">Load</button>
+      <button id="btnDelPreset" title="Delete the selected custom preset from this browser.">Delete</button>
+    </div>
+
     <label for="mode" title="Dormant: everyone is infected from t0 and turns at death (TWD canon) — transmission term is inert (S=0). Bite-only: starts from 1 patient zero, infection only via bites (28DL canon). Changing mode rebuilds the simulation (initial conditions differ).">Virus mode ⓘ</label>
     <select id="mode">
       <option value="twd">Dormant — all infected, turn at death</option>
@@ -299,6 +310,81 @@
     L.push('the clean slow/fast result is INTRA-preset; "contact ∝ speed" is a modelling hypothesis.');
     resultats.textContent = L.join('\n');
   };
+
+  // --- custom presets (localStorage, this browser only) ---
+  const LS_KEY = 'zombieSimCustomPresets';
+  function loadCustomPresets() {
+    try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function storeCustomPresets(obj) { localStorage.setItem(LS_KEY, JSON.stringify(obj)); }
+  function refreshCustomList() {
+    const sel = document.getElementById('customList');
+    const names = Object.keys(loadCustomPresets());
+    sel.innerHTML = '';
+    if (names.length === 0) {
+      const o = document.createElement('option');
+      o.value = ''; o.textContent = '(no custom preset saved)';
+      sel.appendChild(o);
+      return;
+    }
+    for (const n of names) {
+      const o = document.createElement('option');
+      o.value = n; o.textContent = n;
+      sel.appendChild(o);
+    }
+  }
+  function currentSettings() {
+    return {
+      base: document.getElementById('preset').value,
+      mode: document.getElementById('mode').value,
+      delai: document.getElementById('delai').value,
+      defense: document.getElementById('defense').value,
+      vzombie: document.getElementById('vzombie').value,
+      speed: document.getElementById('speed').value,
+      autoQuar: document.getElementById('autoQuar').checked,
+      mAvion: document.getElementById('mAvion').checked,
+      mBateau: document.getElementById('mBateau').checked,
+      mRoute: document.getElementById('mRoute').checked
+    };
+  }
+  function applySettings(st) {
+    document.getElementById('preset').value = st.base;
+    document.getElementById('mode').value = st.mode;
+    document.getElementById('delai').value = st.delai;
+    document.getElementById('defense').value = st.defense;
+    document.getElementById('vzombie').value = st.vzombie;
+    document.getElementById('speed').value = st.speed;
+    document.getElementById('speedVal').textContent = st.speed;
+    document.getElementById('autoQuar').checked = !!st.autoQuar;
+    document.getElementById('mAvion').checked = !!st.mAvion;
+    document.getElementById('mBateau').checked = !!st.mBateau;
+    document.getElementById('mRoute').checked = !!st.mRoute;
+    newSim();
+  }
+  document.getElementById('btnSavePreset').onclick = function () {
+    const name = document.getElementById('customName').value.trim();
+    if (!name) { resultats.textContent = 'Enter a name for the custom preset first.'; return; }
+    const presets = loadCustomPresets();
+    presets[name] = currentSettings();
+    storeCustomPresets(presets);
+    refreshCustomList();
+    document.getElementById('customList').value = name;
+  };
+  document.getElementById('btnLoadPreset').onclick = function () {
+    const name = document.getElementById('customList').value;
+    const presets = loadCustomPresets();
+    if (!name || !presets[name]) return;
+    applySettings(presets[name]);
+  };
+  document.getElementById('btnDelPreset').onclick = function () {
+    const name = document.getElementById('customList').value;
+    const presets = loadCustomPresets();
+    if (!name || !presets[name]) return;
+    delete presets[name];
+    storeCustomPresets(presets);
+    refreshCustomList();
+  };
+  refreshCustomList();
 
   newSim();
   document.getElementById('btnCalcul').onclick(); // headless calc on load + immediate detail

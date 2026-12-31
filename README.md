@@ -19,6 +19,9 @@ then open http://localhost:8765/index.html. No build step, no dependencies (`sim
 
 - Presets: **Walking Dead** (everyone infected from t0, turns at death, slow zombies) and
   **28 Days Later** (patient zero, bite-only, fast zombies).
+- **Custom presets**: save your current settings (base preset, virus mode, delay, defense,
+  zombie speed, playback speed, quarantine toggles) under a name, and reload/delete them later.
+  Stored in the browser only (localStorage) — « Reset all » does not delete them.
 - Virus mode toggle: **dormant** (all infected, turn at death) vs **bite-only** (patient zero).
 - Sliders/inputs: zombie speed (km/h), transformation delay (h), human defense (/day),
   playback speed, automatic/manual quarantine (cut order: planes → boats → roads).
