@@ -1,1 +1,0 @@
-﻿& { & 'C:\Users\gauth\AppData\Roaming\uv\python\cpython-3.14.7-windows-x86_64-none\python.exe' -m http.server 8765 --directory 'C:\Users\gauth\OpenBot\Agents\agent-85294d93-5ccf-4250-bc88-d6b8846a0a8a\zombie-sim' } *> 'C:\Users\gauth\OpenBot\Agents\agent-85294d93-5ccf-4250-bc88-d6b8846a0a8a\zombie-sim\server.log'
